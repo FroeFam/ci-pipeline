@@ -291,6 +291,13 @@ Python example (uv, ghcr, format and type checks, first release 0.1.0):
 Dependabot seeds the `uv` ecosystem for uv consumers, `pip` for poetry
 consumers, `maven` for Java and `nuget` for .NET.
 
+Java repositories hold the Java version of their Docker images: updates to
+`eclipse-temurin` and `amazoncorretto` above `-JavaVersion` are ignored, and the
+`maven` image is ignored entirely, because Dependabot can change the Java version
+in a `maven:<maven>-eclipse-temurin-<java>` tag while counting it as a minor or
+patch update. Move to a new Java version, or a new Maven image, by hand. Use
+general tags such as `eclipse-temurin:21-jre` so rebuilds pick up Java fixes.
+
 Java example (ghcr, custom trunk, extra build arg):
 
 ```powershell

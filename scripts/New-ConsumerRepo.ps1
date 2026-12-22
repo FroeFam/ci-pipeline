@@ -374,6 +374,25 @@ if ($Language -eq 'dotnet') {
         }
     }
 }
+# java repos hold the JDK of their images, for the same reason: a new Java
+# version is a deliberate migration. In maven:<maven>-eclipse-temurin-<jdk> tags
+# Dependabot treats the JDK as a build number, so no version range or update type
+# can hold it and the whole image is ignored.
+if ($Language -eq 'java') {
+    $javaParts = $JavaVersion -split '\.'
+    $javaMajor = [int]$(if ($javaParts[0] -eq '1' -and $javaParts.Count -gt 1) { $javaParts[1] } else { $javaParts[0] })
+    $dockerIgnore = @(
+        "    # Keep the images on Java $javaMajor until a deliberate migration (java-version in the"
+        '    # workflows, the pom.xml release and the Dockerfile images). The maven image is'
+        '    # ignored entirely because its tags carry the Java version as a suffix.'
+        '    ignore:'
+        '      - dependency-name: "maven"'
+        foreach ($n in 'eclipse-temurin', 'amazoncorretto') {
+            "      - dependency-name: ""$n"""
+            "        versions: ["">=$($javaMajor + 1)""]"
+        }
+    )
+}
 $blocks = [System.Collections.Generic.List[string]]::new()
 if ($Language -eq 'dotnet') { $blocks.Add((Get-DependabotBlock 'nuget' '/' 'nuget' $nugetIgnore)) }
 elseif ($Language -eq 'java') { $blocks.Add((Get-DependabotBlock 'maven' '/' 'maven')) }

@@ -71,6 +71,19 @@ Describe 'New-ConsumerRepo java' {
         ([regex]::Matches($d, 'target-branch: trunk')).Count | Should -Be 3
         Read-Caller $script:Clone 'review-prompt.md' | Should -Match 'Java idioms'
     }
+    It 'holds the Java version of the docker images' {
+        $d = Read-Caller $script:Clone 'dependabot.yml'
+        $docker = [regex]::Match($d, '(?s)package-ecosystem: docker\n.*?(?=\n\n|\z)').Value
+        $docker | Should -Match 'dependency-name: "maven"\n      - dependency-name: "eclipse-temurin"\n        versions: \[">=22"\]'
+        ([regex]::Matches($d, '(?m)^    ignore:')).Count | Should -Be 1
+    }
+    It 'holds the version passed as -JavaVersion <Version>' -ForEach @(
+        @{ Version = '25'; Next = '26' }
+        @{ Version = '1.8'; Next = '9' }
+    ) {
+        $c = Invoke-Onboarding -Write -Parameters @{ Language = 'java'; Images = $script:Image; JavaVersion = $Version }
+        Read-Caller $c 'dependabot.yml' | Should -Match "versions: \["">=$Next""\]"
+    }
     It 'seeds no global.json' {
         Join-Path $script:Clone 'global.json' | Should -Not -Exist
     }
