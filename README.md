@@ -211,8 +211,10 @@ and the default branch is `main`.
 2. Run it again without `-WhatIf`. It writes the seven callers, seeds
    `.github/semver-rules.md`, `.github/review-prompt.md`, `.github/CODEOWNERS`
    and `.github/dependabot.yml` only when they are absent, and applies labels,
-   repository settings, workflow permissions, the fork approval policy (public
-   repositories), security features (Dependabot alerts and security updates
+   repository settings, workflow permissions, the fork approval policy and an
+   Actions policy that allows `pull_request_target` for `classify-pr.yml` only
+   (both public repositories; GitHub blocks that event without a policy),
+   security features (Dependabot alerts and security updates
    everywhere; secret scanning, push protection, private vulnerability
    reporting and CodeQL default setup on public repositories, since private
    ones need paid GitHub Advanced Security), the `Main` ruleset (no bypass actors on private repositories)
