@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    uses: FroeFam/ci-pipeline/.github/workflows/build-test.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/build-test.yml@test/sandbox-v19
     with:
       language: java
       java-version: '{{JavaVersion}}'
@@ -25,7 +25,7 @@ jobs:
 
   release:
     needs: build
-    uses: FroeFam/ci-pipeline/.github/workflows/release.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/release.yml@test/sandbox-v19
     with:
       registry: {{Registry}}
       image-namespace: {{ImageNamespace}}

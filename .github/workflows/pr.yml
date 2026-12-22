@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   review:
-    uses: FroeFam/ci-pipeline/.github/workflows/claude-review.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/claude-review.yml@test/sandbox-v19
     secrets: inherit
 
   check-review:

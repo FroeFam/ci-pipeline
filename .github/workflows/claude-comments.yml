@@ -14,5 +14,5 @@ permissions:
 
 jobs:
   comments:
-    uses: FroeFam/ci-pipeline/.github/workflows/comments.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/comments.yml@test/sandbox-v19
     secrets: inherit

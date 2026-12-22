@@ -19,7 +19,7 @@ jobs:
     if: ${{ contains(fromJSON('["failure", "startup_failure", "timed_out"]'), github.event.workflow_run.conclusion) }}
     steps:
       - name: Post failure notification
-        uses: FroeFam/ci-pipeline/actions/notify-discord@v1
+        uses: FroeFam/ci-pipeline/actions/notify-discord@test/sandbox-v19
         with:
           webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           message: |

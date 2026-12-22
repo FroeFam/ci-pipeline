@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   automerge:
-    uses: FroeFam/ci-pipeline/.github/workflows/automerge.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/automerge.yml@test/sandbox-v19
     with:
       automerge-client-id: ${{ vars.AUTOMERGE_APP_CLIENT_ID }}
     secrets: inherit

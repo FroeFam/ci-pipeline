@@ -31,14 +31,14 @@ jobs:
     steps:
       - name: Post fork notice
         if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-        uses: FroeFam/ci-pipeline/actions/post-fork-notice@v1
+        uses: FroeFam/ci-pipeline/actions/post-fork-notice@test/sandbox-v19
         with:
           pr-number: ${{ github.event.pull_request.number }}
           github-token: ${{ github.token }}
 
       - name: Fetch PR diff
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-        uses: FroeFam/ci-pipeline/actions/fetch-pr-diff@v1
+        uses: FroeFam/ci-pipeline/actions/fetch-pr-diff@test/sandbox-v19
         with:
           pr-number: ${{ github.event.pull_request.number }}
           github-token: ${{ github.token }}
@@ -46,7 +46,7 @@ jobs:
       - name: Classify with Claude
         id: classify
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-        uses: FroeFam/ci-pipeline/actions/classify-pr@v1
+        uses: FroeFam/ci-pipeline/actions/classify-pr@test/sandbox-v19
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           anthropic-model: ${{ inputs.anthropic-model }}
@@ -57,7 +57,7 @@ jobs:
 
       - name: Apply label and post comment
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-        uses: FroeFam/ci-pipeline/actions/apply-semver-label@v1
+        uses: FroeFam/ci-pipeline/actions/apply-semver-label@test/sandbox-v19
         with:
           classification: ${{ steps.classify.outputs.classification }}
           rationale: ${{ steps.classify.outputs.rationale }}
@@ -69,7 +69,7 @@ jobs:
           ${{ github.event.pull_request.head.repo.full_name == github.repository &&
               github.actor == 'dependabot[bot]' &&
               steps.classify.outputs.classification == 'major' }}
-        uses: FroeFam/ci-pipeline/actions/notify-discord@v1
+        uses: FroeFam/ci-pipeline/actions/notify-discord@test/sandbox-v19
         with:
           webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           message: |
@@ -98,7 +98,7 @@ jobs:
               github.actor == 'dependabot[bot]' &&
               steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
         continue-on-error: true
-        uses: FroeFam/ci-pipeline/actions/notify-discord@v1
+        uses: FroeFam/ci-pipeline/actions/notify-discord@test/sandbox-v19
         with:
           webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           message: |
@@ -116,7 +116,7 @@ jobs:
         id: nonshipping
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'dependabot[bot]' }}
         continue-on-error: true
-        uses: FroeFam/ci-pipeline/actions/check-nonshipping-update@v1
+        uses: FroeFam/ci-pipeline/actions/check-nonshipping-update@test/sandbox-v19
         with:
           pr-number: ${{ github.event.pull_request.number }}
           github-token: ${{ github.token }}
@@ -133,7 +133,7 @@ jobs:
               (steps.dependabot-metadata.outputs.package-ecosystem == 'github_actions' ||
                steps.nonshipping.outputs.skip == 'true') }}
         continue-on-error: true
-        uses: FroeFam/ci-pipeline/actions/apply-skip-release-label@v1
+        uses: FroeFam/ci-pipeline/actions/apply-skip-release-label@test/sandbox-v19
         with:
           pr-number: ${{ github.event.pull_request.number }}
           github-token: ${{ github.token }}

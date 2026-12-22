@@ -14,5 +14,5 @@ permissions:
 
 jobs:
   alert:
-    uses: FroeFam/ci-pipeline/.github/workflows/failure-alert.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/failure-alert.yml@test/sandbox-v19
     secrets: inherit

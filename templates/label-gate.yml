@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   gate:
-    uses: FroeFam/ci-pipeline/.github/workflows/label-gate.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/label-gate.yml@test/sandbox-v19
     secrets: inherit
 
   check-gate:

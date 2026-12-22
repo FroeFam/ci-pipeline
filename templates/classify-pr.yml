@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   classify:
-    uses: FroeFam/ci-pipeline/.github/workflows/classify.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/classify.yml@test/sandbox-v19
     with:
       anthropic-model: ${{ vars.ANTHROPIC_MODEL }}
     secrets: inherit

@@ -60,7 +60,7 @@ jobs:
 
       - name: Compute version
         id: compute
-        uses: FroeFam/ci-pipeline/actions/compute-version@v1
+        uses: FroeFam/ci-pipeline/actions/compute-version@test/sandbox-v19
         with:
           github-token: ${{ github.token }}
           initial-version: ${{ inputs.initial-version }}
@@ -311,7 +311,7 @@ jobs:
           persist-credentials: false
 
       - name: Build release notes
-        uses: FroeFam/ci-pipeline/actions/release-notes@v1
+        uses: FroeFam/ci-pipeline/actions/release-notes@test/sandbox-v19
         with:
           github-token: ${{ github.token }}
           version: ${{ needs.compute-version.outputs.version }}
@@ -422,7 +422,7 @@ jobs:
           }
 
       - name: Notify Discord on release
-        uses: FroeFam/ci-pipeline/actions/notify-discord@v1
+        uses: FroeFam/ci-pipeline/actions/notify-discord@test/sandbox-v19
         with:
           webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           message: |

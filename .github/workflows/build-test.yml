@@ -174,7 +174,7 @@ jobs:
 
       - name: Publish test summary
         if: always()
-        uses: FroeFam/ci-pipeline/actions/publish-test-summary@v1
+        uses: FroeFam/ci-pipeline/actions/publish-test-summary@test/sandbox-v19
         with:
           format: trx
           path: artifacts/test-results
@@ -234,7 +234,7 @@ jobs:
 
       - name: Publish test summary
         if: always()
-        uses: FroeFam/ci-pipeline/actions/publish-test-summary@v1
+        uses: FroeFam/ci-pipeline/actions/publish-test-summary@test/sandbox-v19
         with:
           format: junit
           path: target/surefire-reports
@@ -472,7 +472,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish test summary
-        uses: FroeFam/ci-pipeline/actions/publish-test-summary@v1
+        uses: FroeFam/ci-pipeline/actions/publish-test-summary@test/sandbox-v19
         with:
           format: junit
           path: test-results

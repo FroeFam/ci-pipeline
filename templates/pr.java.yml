@@ -13,14 +13,14 @@ permissions:
 
 jobs:
   build:
-    uses: FroeFam/ci-pipeline/.github/workflows/build-test.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/build-test.yml@test/sandbox-v19
     with:
       language: java
       java-version: '{{JavaVersion}}'
     secrets: inherit
 
   review:
-    uses: FroeFam/ci-pipeline/.github/workflows/claude-review.yml@v1
+    uses: FroeFam/ci-pipeline/.github/workflows/claude-review.yml@test/sandbox-v19
 {{?ReviewModel}}    with:
       review-model: {{ReviewModel}}
     secrets: inherit

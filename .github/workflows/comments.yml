@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Trusted actor guard
         id: guard
-        uses: FroeFam/ci-pipeline/actions/trusted-actor-guard@v1
+        uses: FroeFam/ci-pipeline/actions/trusted-actor-guard@test/sandbox-v19
         with:
           github-token: ${{ github.token }}
 
