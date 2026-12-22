@@ -7,7 +7,8 @@
     .github/semver-rules.md, .github/review-prompt.md, .github/CODEOWNERS and
     .github/dependabot.yml when they are absent, and applies the GitHub side:
     pipeline labels (copied from FroeFam/TalkingPointsSummary), repository
-    settings, Actions workflow permissions, fork approval policy (public repos
+    settings, Actions workflow permissions, fork approval policy and the Actions
+    policy that allows pull_request_target for Classify PR (public repos
     only), security features (Dependabot alerts and security updates; secret
     scanning, push protection, private vulnerability reporting and CodeQL
     default setup on public repos only), the "Main" ruleset from ruleset-main.json (no bypass actors on
@@ -365,7 +366,7 @@ foreach ($ln in $PipelineLabels) {
 }
 
 # ---------------------------------------------------------------------------
-# 5. Repository settings, workflow permissions, fork policy
+# 5. Repository settings, workflow permissions, fork and Actions policies
 # ---------------------------------------------------------------------------
 $desiredSettings = [ordered]@{ allow_auto_merge = $true; delete_branch_on_merge = $false; allow_merge_commit = $true; allow_squash_merge = $true; allow_rebase_merge = $true; has_wiki = $false }
 $diff = @($desiredSettings.Keys | Where-Object { [bool] $repoInfo.$_ -ne $desiredSettings[$_] })
@@ -389,6 +390,32 @@ if ($isPrivate) { Add-Result 'settings' 'fork approval policy' 'skipped (private
     if ($fp.approval_policy -eq 'all_external_contributors') { Add-Result 'settings' 'fork approval policy all_external_contributors' 'no change' } else {
         if (-not $WhatIf) { Invoke-Gh -Arguments @('api', '-X', 'PUT', "repos/$Owner/$Repo/actions/permissions/fork-pr-contributor-approval", '-f', 'approval_policy=all_external_contributors') | Out-Null }
         Add-Result 'settings' "fork approval policy all_external_contributors (was $($fp.approval_policy))" (Get-ChangeWord 'update')
+    }
+}
+
+# GitHub blocks pull_request_target in public repositories unless an Actions
+# policy allows it, and classify-pr.yml needs that event. The policy is scoped
+# to that one workflow file.
+if ($isPrivate) { Add-Result 'settings' 'Actions policy for Classify PR' 'skipped (private repository)' } else {
+    $policy = [pscustomobject]@{
+        name        = 'Allow pull_request_target for Classify PR'
+        enforcement = 'active'
+        conditions  = [pscustomobject]@{ workflow_path = [pscustomobject]@{ include = @('.github/workflows/classify-pr.yml'); exclude = @() } }
+        rules       = @([pscustomobject]@{ type = 'restrict_action_events'; parameters = [pscustomobject]@{ allowed_events = @('pull_request_target') } })
+    }
+    $policies = "repos/$Owner/$Repo/actions/policies"
+    $found = @((Invoke-GhJson -Arguments @('api', "$($policies)?per_page=100")).policies | Where-Object name -CEQ $policy.name)
+    if ($found.Count -gt 1) { throw "More than one Actions policy named '$($policy.name)' exists; resolve manually." }
+    if ($found.Count -eq 0) {
+        if (-not $WhatIf) { Invoke-GhWithBody -Method POST -Endpoint $policies -Body $policy }
+        Add-Result 'settings' 'Actions policy for Classify PR' (Get-ChangeWord 'create')
+    } else {
+        $id = $found[0].id
+        $current = Invoke-GhJson -Arguments @('api', "$policies/$id")
+        if (Test-Subset $policy $current) { Add-Result 'settings' "Actions policy for Classify PR (id $id)" 'no change' } else {
+            if (-not $WhatIf) { Invoke-GhWithBody -Method PUT -Endpoint "$policies/$id" -Body $policy }
+            Add-Result 'settings' "Actions policy for Classify PR (id $id)" (Get-ChangeWord 'update')
+        }
     }
 }
 
