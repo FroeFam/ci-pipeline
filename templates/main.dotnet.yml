@@ -3,7 +3,7 @@ name: Main Pipeline
 on:
   push:
     branches:
-      - main
+      - {{TrunkBranch}}
   workflow_dispatch:
 
 concurrency:

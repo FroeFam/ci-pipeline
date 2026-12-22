@@ -6,6 +6,7 @@ $repo      = $env:GITHUB_REPOSITORY
 $version   = $env:VERSION
 $outPath   = if ([string]::IsNullOrWhiteSpace($env:OUTPUT_PATH)) { 'release-notes.md' } else { $env:OUTPUT_PATH }
 $maxModelPRs = 30
+$baseBranch = if ([string]::IsNullOrWhiteSpace($env:BASE_BRANCH)) { 'main' } else { $env:BASE_BRANCH.Trim() }
 
 # Notes are cosmetic and the release job needs this job to succeed: on any unexpected
 # error write a minimal file and exit 0 rather than blocking the release. The error
@@ -26,7 +27,7 @@ $window = [System.Collections.Generic.HashSet[string]]::new(
     [System.StringComparer]::OrdinalIgnoreCase)
 Write-Host "Previous tag: $(if ($previousTag) { $previousTag } else { 'none' }); commits in window: $($window.Count)"
 
-$allPRs = gh pr list --repo $repo --state merged --base main --limit 1000 `
+$allPRs = gh pr list --repo $repo --state merged --base $baseBranch --limit 1000 `
     --json number,title,labels,author,mergeCommit,mergedAt,isCrossRepository
 if ($LASTEXITCODE -ne 0) { throw 'gh pr list failed.' }
 $allPRs = $allPRs | ConvertFrom-Json

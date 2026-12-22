@@ -8,6 +8,10 @@ inputs:
     description: Version of the first release when no v* tag exists.
     required: false
     default: 1.0.0
+  base-branch:
+    description: Trunk branch whose merged PRs are counted.
+    required: false
+    default: main
 outputs:
   version:
     description: Next version (or current version when skipping).
@@ -27,4 +31,5 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         INITIAL_VERSION: ${{ inputs.initial-version }}
+        BASE_BRANCH: ${{ inputs.base-branch }}
       run: '& "${{ github.action_path }}/compute-version.ps1"'

@@ -6,6 +6,10 @@ on:
       - main
     paths:
       - 'actions/**'
+      - 'scripts/**'
+      - 'templates/**'
+      - '.github/workflows/build-test.yml'
+      - '.github/workflows/release.yml'
       - '.github/workflows/script-tests.yml'
 
 permissions:
@@ -25,5 +29,5 @@ jobs:
         shell: pwsh
         run: |
           Import-Module Pester -MinimumVersion 5.0
-          $result = Invoke-Pester -Path actions -Output Detailed -PassThru
+          $result = Invoke-Pester -Path actions, scripts -Output Detailed -PassThru
           if ($result.FailedCount -gt 0) { exit 1 }

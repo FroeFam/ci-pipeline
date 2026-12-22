@@ -19,6 +19,10 @@ inputs:
     description: File the notes are written to.
     required: false
     default: release-notes.md
+  base-branch:
+    description: Trunk branch whose merged PRs are listed.
+    required: false
+    default: main
 runs:
   using: composite
   steps:
@@ -30,4 +34,5 @@ runs:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         ANTHROPIC_MODEL: ${{ inputs.anthropic-model }}
         OUTPUT_PATH: ${{ inputs.output-path }}
+        BASE_BRANCH: ${{ inputs.base-branch }}
       run: '& "${{ github.action_path }}/release-notes.ps1"'

@@ -4,9 +4,15 @@ on:
   workflow_call:
     inputs:
       language:
-        description: dotnet or python.
+        description: dotnet, python or java.
         required: true
         type: string
+      # java (Maven through the wrapper)
+      java-version:
+        description: JDK version (Temurin) for java.
+        required: false
+        type: string
+        default: '21'
       # dotnet
       dotnet-version:
         description: SDK version, used only when no global.json exists.
@@ -190,6 +196,56 @@ jobs:
           if ($env:UNIT_OUTCOME -eq 'failure' -or $env:INTEGRATION_OUTCOME -eq 'failure') {
             throw 'One or more test suites failed.'
           }
+
+  java:
+    name: build-test
+    if: inputs.language == 'java'
+    # A GitHub-hosted Ubuntu runner has a Docker daemon, which Testcontainers needs.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Validate inputs
+        run: |
+          foreach ($file in 'pom.xml', 'mvnw') {
+            if (-not (Test-Path -LiteralPath $file)) {
+              throw "language java requires $file in the repository root (Maven with the Maven wrapper)."
+            }
+          }
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+          cache: maven
+
+      # Run through sh so a wrapper committed without the executable bit works.
+      - name: Build and test
+        run: |
+          sh ./mvnw --batch-mode --no-transfer-progress verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish test summary
+        if: always()
+        uses: FroeFam/ci-pipeline/actions/publish-test-summary@v1
+        with:
+          format: junit
+          path: target/surefire-reports
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/surefire-reports
+          if-no-files-found: warn
 
   lint:
     name: lint

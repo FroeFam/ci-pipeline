@@ -7,12 +7,12 @@ when the floating `v1` tag moves.
 
 What the pipeline does for a consumer:
 
-- Builds and tests every PR (.NET, or Python with poetry or uv).
+- Builds and tests every PR (.NET, Python with poetry or uv, or Java with Maven).
 - Runs an advisory Claude code review on same-repo PRs.
 - Has Claude choose a `semver: major|minor|patch` label, and gates the merge
   on exactly one semver label.
 - Auto-merges Dependabot patch and minor PRs as the froefam-automerge App.
-- On every push to main: builds multi-arch images by digest, tags them `main`
+- On every push to the trunk branch (`main` unless onboarded otherwise): builds multi-arch images by digest, tags them `main`
   and `sha-<7>`, and (when a PR was merged since the last tag) computes the next
   version, promotes the image to `<ver>`, `<maj.min>` and `latest`, tags
   `v<ver>` and creates a GitHub release with written notes (see Release notes)
@@ -24,7 +24,7 @@ What the pipeline does for a consumer:
 
 | Path | Purpose |
 |---|---|
-| `.github/workflows/build-test.yml` | Build and test. `language: dotnet` (job `build-test`) or `language: python` (jobs `lint`, `unit`, `integration`, `summary`). |
+| `.github/workflows/build-test.yml` | Build and test. `language: dotnet` or `language: java` (job `build-test`), or `language: python` (jobs `lint`, `unit`, `integration`, `summary`). |
 | `.github/workflows/claude-review.yml` | Advisory Claude PR review (job `claude-review`) with a GITHUB_TOKEN fallback. |
 | `.github/workflows/classify.yml` | Claude semver classification and label, Dependabot major-bump Discord notice, `skip-release` for Dependabot PRs that ship nothing (github-actions pins, test-only changes, test and dev tooling), fork notice. |
 | `.github/workflows/label-gate.yml` | Requires exactly one semver label (job `evaluate`). |
@@ -45,11 +45,11 @@ Names are fixed: `workflow_run` triggers match on the `name:` values.
 
 | File | `name:` | Trigger | Jobs |
 |---|---|---|---|
-| `pr.yml` | PR Validation | pull_request to main | `build` (build-test), `review` (claude-review), wrappers `check-build` (Build and test) and `check-review` (Review with Claude) |
+| `pr.yml` | PR Validation | pull_request to the trunk | `build` (build-test), `review` (claude-review), wrappers `check-build` (Build and test) and `check-review` (Review with Claude) |
 | `classify-pr.yml` | Classify PR | pull_request_target opened, synchronize | `classify` |
 | `label-gate.yml` | Label Gate | pull_request labeled, unlabeled, reopened; workflow_run of Classify PR | `gate`, wrapper `check-gate` (label-gate) |
 | `automerge.yml` | Dependabot Auto Merge | pull_request opened, synchronize, reopened, ready_for_review | `automerge` |
-| `main.yml` | Main Pipeline | push to main, workflow_dispatch | `build`, `release` |
+| `main.yml` | Main Pipeline | push to the trunk, workflow_dispatch | `build`, `release` |
 | `claude-comments.yml` | Claude Code Review (Comments) | pull_request_review_comment, issue_comment | `comments` |
 | `ci-failure-alert.yml` | CI failure alert | workflow_run of PR Validation, Main Pipeline, Dependabot Auto Merge | `alert` |
 
@@ -75,7 +75,8 @@ JSON values (arrays and objects) are passed as strings.
 
 | Input | Default | Notes |
 |---|---|---|
-| `language` | (required) | `dotnet` or `python` |
+| `language` | (required) | `dotnet`, `python` or `java` |
+| `java-version` | `21` | Temurin JDK for java |
 | `dotnet-version` | `10.0.x` | Used only when no `global.json` exists |
 | `solution` | `''` | `.sln` or `.slnx` |
 | `unit-test-project` | `''` | Unit test project path |
@@ -101,6 +102,19 @@ the latest uv when that is absent. Pin it there for reproducible builds. The lin
 job runs Lint, Format check and Type check as separate steps; each runs after
 a successful install even when an earlier one failed, so one run reports every
 problem.
+
+Java consumers are single-module Maven projects with `pom.xml` and `mvnw` in the
+repository root (the wrapper does not need the executable bit). The job runs
+`mvnw verify` in batch mode on a GitHub-hosted Ubuntu runner, which provides the
+Docker daemon Testcontainers needs, caches Maven dependencies, and publishes and
+uploads `target/surefire-reports`, also when tests fail. A consumer pinned to
+`@v1` can only use `language: java` once the `v1` tag includes it: an older
+pipeline skips every build job for an unknown language and the check stays green.
+The same applies to `-TrunkBranch` with a name other than `main`: until `v1`
+includes it, releases look for PRs merged into `main` and find none. To try a
+pipeline branch in a sandbox, point the `@v1` references inside the reusable
+workflows at that branch too. An older `v1` also ignores `build-args` in an
+image entry and builds without them.
 
 ### claude-review.yml
 
@@ -137,7 +151,7 @@ No inputs.
 
 | Input | Default | Notes |
 |---|---|---|
-| `images` | (required) | JSON array of `{name,dockerfile,context,platforms,title}`; `name` is the repository under the namespace |
+| `images` | (required) | JSON array of `{name,dockerfile,context,platforms,title}`; `name` is the repository under the namespace. An entry may add `build-args`, an array of `NAME=value` strings (no quotes or line breaks; `VERSION` and `COMMIT_SHA` are reserved) |
 | `registry` | (required) | `ghcr` or `dockerhub` |
 | `image-namespace` | `''` | ghcr defaults to the lowercase repository owner; required for dockerhub |
 | `initial-version` | `1.0.0` | Version of the first release when no `v*` tag exists |
@@ -205,7 +219,8 @@ Repository-level secrets with the same name override the org ones.
 
 Prerequisites: the repository exists in FroeFam (create or transfer it
 first), it is cloned locally, `gh` is authenticated with an org owner account,
-and the default branch is `main`.
+and the default branch is the trunk (`main`, or the name passed as
+`-TrunkBranch`). Java repositories also need `pom.xml`, `mvnw` and a Dockerfile.
 
 1. Run `scripts/New-ConsumerRepo.ps1` with `-WhatIf` and read the summary.
 2. Run it again without `-WhatIf`. It writes the seven callers, seeds
@@ -228,11 +243,13 @@ and the default branch is `main`.
 Re-running the script is safe: every item is read first and reported as
 `no change` when it already matches.
 
-Parameters: `-Repo`, `-Language` (dotnet or python), `-Registry` (ghcr or
+Parameters: `-Repo`, `-Language` (dotnet, python or java), `-Registry` (ghcr or
 dockerhub), `-Images` (JSON), `-Solution`, `-UnitTestProject`,
 `-IntegrationTestProject` (dotnet), `-PythonVersion`, `-PythonMatrix`,
 `-IntegrationPlatforms`, `-PackageManager` (poetry or uv, default poetry),
 `-LintCommand`, `-FormatCommand`, `-TypecheckCommand` (python),
+`-JavaVersion` (java, default 21), `-TrunkBranch` (default `main`; must be the
+repository's default branch),
 `-ImageNamespace` (required for dockerhub), `-InitialVersion` (first release
 version when no tag exists, default 1.0.0),
 `-ReviewModel` (optional; consumers omit it and get the pipeline default),
@@ -271,8 +288,35 @@ Python example (uv, ghcr, format and type checks, first release 0.1.0):
     -WhatIf
 ```
 
-Dependabot seeds the `uv` ecosystem for uv consumers and `pip` for poetry
-consumers.
+Dependabot seeds the `uv` ecosystem for uv consumers, `pip` for poetry
+consumers, `maven` for Java and `nuget` for .NET.
+
+Java example (ghcr, custom trunk, extra build arg):
+
+```powershell
+./scripts/New-ConsumerRepo.ps1 -Repo my-java-service -Language java -Registry ghcr -TrunkBranch trunk `
+    -Images '[{"name":"my-java-service","dockerfile":"Dockerfile","context":".","platforms":["linux/amd64","linux/arm64"],"title":"My Java Service","build-args":["RELEASE=prod"]}]' `
+    -WhatIf
+```
+
+### Trunk branch and upstream forks
+
+The pipeline runs on one trunk branch, which must be the default branch. PR
+validation, the main pipeline and auto-merge trigger only on it, release
+numbering and notes count only PRs merged into it, and the `Main` ruleset
+protects it. A fork can therefore keep another branch as an untouched mirror of
+its upstream and bring changes over with a PR into the trunk. Do not open that PR
+from the mirror branch itself: the strict status checks would require updating
+the mirror with the trunk. Create a temporary branch from the mirror, merge the
+trunk into it, open the PR from it and merge with a merge commit. For classification, very large PRs get a truncated file list, and a truncated
+diff or, when GitHub refuses to return one (over 300 files), no diff: check the
+semver label of such a PR by hand. The image tag `main` is a floating tag name and is pushed
+whatever the trunk is called.
+
+Check these by hand in a fork: onboarding does not remove workflows inherited
+from upstream, does not rewrite an existing `dependabot.yml`, `CODEOWNERS` or
+review files, and versions are computed from the highest `v*` tag in the
+repository, so upstream `v*` tags must not be present.
 
 ## Security model
 
@@ -342,9 +386,11 @@ consumers.
 - First PR of a new repository: Classify cannot run yet, so add the semver
   label manually (see Onboarding).
 - An update "ships nothing" (action `check-nonshipping-update`) when every
-  changed file is under `tests/` or `test/`, a `*.Tests/` or `*.IntegrationTests/`
+  changed file is under `tests/`, `test/` or `src/test/`, a `*.Tests/` or `*.IntegrationTests/`
   project, `docs/`, `.github/` or a markdown file, or when Dependabot types every
-  updated package `direct:development`. Nothing is maintained by hand: when
+  updated package `direct:development`. That type is ignored for Maven,
+  which also reports build plugins and some runtime artifacts that way, so a
+  `pom.xml` update always releases; a change only under `src/test/` does not. Nothing is maintained by hand: when
   unsure the PR releases (for example a test-package bump in a shared
   `Directory.Packages.props`). A PR that mixes in any other package still
   releases. The skipped PR is released with the next release, and it is left out

@@ -30,14 +30,14 @@ jobs:
         shell: pwsh
     steps:
       - name: Post fork notice
-        if: ${{ github.event.pull_request.head.repo.fork == true }}
+        if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         uses: FroeFam/ci-pipeline/actions/post-fork-notice@v1
         with:
           pr-number: ${{ github.event.pull_request.number }}
           github-token: ${{ github.token }}
 
       - name: Fetch PR diff
-        if: ${{ github.event.pull_request.head.repo.fork == false }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: FroeFam/ci-pipeline/actions/fetch-pr-diff@v1
         with:
           pr-number: ${{ github.event.pull_request.number }}
@@ -45,7 +45,7 @@ jobs:
 
       - name: Classify with Claude
         id: classify
-        if: ${{ github.event.pull_request.head.repo.fork == false }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: FroeFam/ci-pipeline/actions/classify-pr@v1
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -56,7 +56,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Apply label and post comment
-        if: ${{ github.event.pull_request.head.repo.fork == false }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: FroeFam/ci-pipeline/actions/apply-semver-label@v1
         with:
           classification: ${{ steps.classify.outputs.classification }}
@@ -66,7 +66,7 @@ jobs:
 
       - name: Notify Discord on Dependabot major classification
         if: >-
-          ${{ github.event.pull_request.head.repo.fork == false &&
+          ${{ github.event.pull_request.head.repo.full_name == github.repository &&
               github.actor == 'dependabot[bot]' &&
               steps.classify.outputs.classification == 'major' }}
         uses: FroeFam/ci-pipeline/actions/notify-discord@v1
@@ -85,7 +85,7 @@ jobs:
       # pull_request runs cannot read DISCORD_WEBHOOK_URL.
       - name: Fetch Dependabot metadata
         id: dependabot-metadata
-        if: ${{ github.event.pull_request.head.repo.fork == false && github.actor == 'dependabot[bot]' }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'dependabot[bot]' }}
         # A transient failure here must not fail the job that feeds label-gate.
         continue-on-error: true
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
@@ -94,7 +94,7 @@ jobs:
 
       - name: Notify Discord on Dependabot major version bump
         if: >-
-          ${{ github.event.pull_request.head.repo.fork == false &&
+          ${{ github.event.pull_request.head.repo.full_name == github.repository &&
               github.actor == 'dependabot[bot]' &&
               steps.dependabot-metadata.outputs.update-type == 'version-update:semver-major' }}
         continue-on-error: true
@@ -114,7 +114,7 @@ jobs:
       # releases, and a skipped PR is released with the next one.
       - name: Check whether the Dependabot update ships
         id: nonshipping
-        if: ${{ github.event.pull_request.head.repo.fork == false && github.actor == 'dependabot[bot]' }}
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'dependabot[bot]' }}
         continue-on-error: true
         uses: FroeFam/ci-pipeline/actions/check-nonshipping-update@v1
         with:
@@ -128,7 +128,7 @@ jobs:
       # fetch-metadata reports this ecosystem as github_actions (underscore).
       - name: Apply skip-release for Dependabot PRs that ship nothing
         if: >-
-          ${{ github.event.pull_request.head.repo.fork == false &&
+          ${{ github.event.pull_request.head.repo.full_name == github.repository &&
               github.actor == 'dependabot[bot]' &&
               (steps.dependabot-metadata.outputs.package-ecosystem == 'github_actions' ||
                steps.nonshipping.outputs.skip == 'true') }}

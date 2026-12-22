@@ -10,7 +10,7 @@ on:
   workflow_call:
     inputs:
       images:
-        description: 'JSON array of {name,dockerfile,context,platforms,title}.'
+        description: 'JSON array of {name,dockerfile,context,platforms,title} with an optional build-args array of NAME=value strings.'
         required: true
         type: string
       registry:
@@ -64,6 +64,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           initial-version: ${{ inputs.initial-version }}
+          base-branch: ${{ github.event.repository.default_branch }}
 
   plan:
     name: plan
@@ -103,6 +104,17 @@ jobs:
           if ($images.Count -eq 0) { throw 'images input is empty.' }
 
           $include = foreach ($img in $images) {
+            # Optional extra build args, added to VERSION and COMMIT_SHA.
+            $extra = @()
+            if ($null -ne $img.PSObject.Properties['build-args']) { $extra = @($img.'build-args') }
+            foreach ($buildArg in $extra) {
+              if ($buildArg -isnot [string] -or $buildArg -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*=[^\r\n"]*\z') {
+                throw "Image '$($img.name)': each build-args entry must be a NAME=value string without quotes or line breaks."
+              }
+              if (($buildArg -split '=', 2)[0] -cin 'VERSION', 'COMMIT_SHA') {
+                throw "Image '$($img.name)': build-args must not set VERSION or COMMIT_SHA."
+              }
+            }
             foreach ($platform in @($img.platforms)) {
               $arch = ($platform -split '/')[-1]
               $runner = switch ($platform) {
@@ -118,6 +130,7 @@ jobs:
                 platform   = $platform
                 arch       = $arch
                 runner     = $runner
+                build_args = $extra -join "`n"
               }
             }
           }
@@ -191,6 +204,7 @@ jobs:
           build-args: |
             VERSION=${{ needs.compute-version.outputs.version }}
             COMMIT_SHA=${{ needs.compute-version.outputs.short_sha }}
+            ${{ matrix.build_args }}
           cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.arch }}
 
@@ -301,6 +315,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           version: ${{ needs.compute-version.outputs.version }}
+          base-branch: ${{ github.event.repository.default_branch }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           anthropic-model: ${{ inputs.anthropic-model || vars.ANTHROPIC_MODEL }}
           output-path: ${{ runner.temp }}/release-notes.md
