@@ -405,6 +405,7 @@ if ($isPrivate) { Add-Result 'settings' 'Actions policy for Classify PR' 'skippe
     }
     $policies = "repos/$Owner/$Repo/actions/policies"
     $found = @((Invoke-GhJson -Arguments @('api', "$($policies)?per_page=100")).policies | Where-Object name -CEQ $policy.name)
+    if ($found.Count -gt 1) { throw "More than one Actions policy named '$($policy.name)' exists; resolve manually." }
     if ($found.Count -eq 0) {
         if (-not $WhatIf) { Invoke-GhWithBody -Method POST -Endpoint $policies -Body $policy }
         Add-Result 'settings' 'Actions policy for Classify PR' (Get-ChangeWord 'create')
