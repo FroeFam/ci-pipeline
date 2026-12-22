@@ -16,6 +16,9 @@
     Dependabot secret and variable (DOCKER_* secrets only for -Registry
     dockerhub).
 
+    -TrunkBranch (default main) is the branch the pipeline runs on. It must be
+    the repository's default branch.
+
     Idempotent: every item is read first and only changed when it differs.
     The script NEVER commits, pushes or deletes anything. It never reads or
     prints a secret value (only names).
@@ -36,11 +39,15 @@
         -PackageManager uv -PythonVersion 3.12 -PythonMatrix '["3.12","3.13","3.14"]' `
         -FormatCommand 'uv run --locked ruff format --check .' -TypecheckCommand 'uv run --locked mypy' `
         -Images '[{"name":"my-uv-tool","dockerfile":"Dockerfile","context":".","platforms":["linux/amd64","linux/arm64"],"title":"My uv Tool"}]'
+
+.EXAMPLE
+    ./scripts/New-ConsumerRepo.ps1 -Repo my-java-service -Language java -Registry ghcr -TrunkBranch trunk `
+        -Images '[{"name":"my-java-service","dockerfile":"Dockerfile","context":".","platforms":["linux/amd64","linux/arm64"],"title":"My Java Service","build-args":["RELEASE=prod"]}]' -WhatIf
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Repo,
-    [Parameter(Mandatory)] [ValidateSet('dotnet', 'python')] [string] $Language,
+    [Parameter(Mandatory)] [ValidateSet('dotnet', 'python', 'java')] [string] $Language,
     [Parameter(Mandatory)] [ValidateSet('ghcr', 'dockerhub')] [string] $Registry,
     [Parameter(Mandatory)] [string] $Images,
     [string] $Solution = '',
@@ -51,6 +58,10 @@ param(
     # floor (x.y.100): Docker builds that COPY global.json fail when the
     # sdk:<major>.0 image is older than the pinned version.
     [string] $DotnetSdkVersion = '10.0.100',
+    # Java only. JDK version (default 21).
+    [string] $JavaVersion = '',
+    # Branch the pipeline runs on; must be the repository's default branch.
+    [string] $TrunkBranch = 'main',
     [string] $PythonVersion = '',
     [string] $PythonMatrix = '',
     [string] $ImageNamespace = '',
@@ -153,7 +164,19 @@ function Test-Ascii([string] $Text) { return ($Text -cmatch '^[\x00-\x7F]*$') }
 # ---------------------------------------------------------------------------
 # 1. Validate inputs
 # ---------------------------------------------------------------------------
-if ($Language -eq 'dotnet') {
+# The branch is written into workflow YAML, so allow only plain names (no glob
+# or negation characters, which branch filters would interpret).
+if ($TrunkBranch -cnotmatch '\A[A-Za-z0-9_][A-Za-z0-9._/-]*\z' -or $TrunkBranch -match '\.\.|//|[./]$|\.lock$') {
+    throw "-TrunkBranch '$TrunkBranch' is not a supported branch name (letters, digits, . _ / - only)."
+}
+if ($JavaVersion -and $Language -ne 'java') { throw '-JavaVersion is only valid with -Language java.' }
+if ($Language -eq 'java') {
+    if (-not $JavaVersion) { $JavaVersion = '21' }
+    if ($JavaVersion -cnotmatch '\A\d+(\.\d+){0,2}\z') { throw "-JavaVersion must be a version number such as 21 (got '$JavaVersion')." }
+    if ($Solution -or $UnitTestProject -or $IntegrationTestProject -or $PythonVersion -or $PythonMatrix -or $IntegrationPlatforms -or $LintCommand -or $FormatCommand -or $TypecheckCommand -or $PackageManager -ne 'poetry') {
+        throw '-Language java does not accept .NET or Python parameters.'
+    }
+} elseif ($Language -eq 'dotnet') {
     if (-not $Solution -or -not $UnitTestProject) { throw '-Language dotnet requires -Solution and -UnitTestProject.' }
     if ($DotnetSdkVersion -notmatch '^\d+\.\d+\.\d+$') { throw "-DotnetSdkVersion must be MAJOR.MINOR.PATCH (got '$DotnetSdkVersion')." }
     if ($PythonVersion -or $PythonMatrix -or $IntegrationPlatforms -or $LintCommand -or $FormatCommand -or $TypecheckCommand -or $PackageManager -ne 'poetry') {
@@ -177,10 +200,26 @@ foreach ($img in $imageList) {
         if ($null -eq $img.PSObject.Properties[$k]) { throw "Every -Images entry needs '$k' ($($img | ConvertTo-Json -Compress))." }
     }
     if (@($img.platforms).Count -eq 0) { throw "Image '$($img.name)' has no platforms." }
+    if ($null -ne $img.PSObject.Properties['build-args']) {
+        foreach ($buildArg in @($img.'build-args')) {
+            if ($buildArg -isnot [string] -or $buildArg -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*=[^\r\n"]*\z') {
+                throw "Image '$($img.name)': each build-args entry must be a NAME=value string without quotes or line breaks."
+            }
+            if (($buildArg -split '=', 2)[0] -cin 'VERSION', 'COMMIT_SHA') {
+                throw "Image '$($img.name)': build-args must not set VERSION or COMMIT_SHA."
+            }
+        }
+    }
 }
+
+# Quote the branch only where YAML would otherwise read it as a non-string, so
+# the generated callers of existing consumers stay byte-identical.
+$trunkYaml = if ($TrunkBranch -match '\A(true|false|null|yes|no|on|off|y|n)\z' -or $TrunkBranch -match '\A[0-9._]') { "'$TrunkBranch'" } else { $TrunkBranch }
 
 $values = [ordered]@{
     Repo                   = $Repo
+    TrunkBranch            = $trunkYaml
+    JavaVersion            = $JavaVersion
     Solution               = $Solution
     UnitTestProject        = $UnitTestProject
     IntegrationTestProject = $IntegrationTestProject
@@ -198,7 +237,7 @@ $values = [ordered]@{
     LintCommand            = $LintCommand
     FormatCommand          = $FormatCommand
     TypecheckCommand       = $TypecheckCommand
-    LanguageIdioms         = $(if ($Language -eq 'dotnet') { 'C# / .NET' } else { 'Python' })
+    LanguageIdioms         = @{ dotnet = 'C# / .NET'; python = 'Python'; java = 'Java' }[$Language]
 }
 foreach ($k in $values.Keys) {
     if (-not (Test-Ascii $values[$k])) { throw "-$k contains non-ASCII characters." }
@@ -219,6 +258,11 @@ if ($null -eq $repoInfo) { throw "Repository $Owner/$Repo does not exist (create
 if ($repoInfo.full_name -ne "$Owner/$Repo") { throw "repos/$Owner/$Repo resolves to $($repoInfo.full_name) (renamed or transferred); use the current name." }
 $isPrivate = [bool] $repoInfo.private
 $repoId = $repoInfo.id
+# The "Main" ruleset (~DEFAULT_BRANCH) and the workflow_run and
+# pull_request_target callers all act on the default branch.
+if ($repoInfo.default_branch -cne $TrunkBranch) {
+    throw "-TrunkBranch '$TrunkBranch' is not the default branch of $Owner/$Repo (which is '$($repoInfo.default_branch)'). Change the default branch or pass -TrunkBranch."
+}
 
 if (-not (Test-Path -LiteralPath (Join-Path $Path '.git'))) { throw "Local clone not found at $Path (pass -Path)." }
 $origin = (& git -C $Path remote get-url origin 2>$null)
@@ -296,7 +340,7 @@ function Get-DependabotBlock([string] $Ecosystem, [string] $Directory, [string] 
         "    directory: $Directory"
         '    schedule:'
         '      interval: weekly'
-        '    target-branch: main'
+        "    target-branch: $trunkYaml"
         '    groups:'
         "      $Group-non-major:"
         '        update-types:'
@@ -331,8 +375,28 @@ if ($Language -eq 'dotnet') {
         }
     }
 }
+# java repos hold the JDK of their images, for the same reason: a new Java
+# version is a deliberate migration. In maven:<maven>-eclipse-temurin-<jdk> tags
+# Dependabot treats the JDK as a build number, so no version range or update type
+# can hold it and the whole image is ignored.
+if ($Language -eq 'java') {
+    $javaParts = $JavaVersion -split '\.'
+    $javaMajor = [int]$(if ($javaParts[0] -eq '1' -and $javaParts.Count -gt 1) { $javaParts[1] } else { $javaParts[0] })
+    $dockerIgnore = @(
+        "    # Keep the images on Java $javaMajor until a deliberate migration (java-version in the"
+        '    # workflows, the pom.xml release and the Dockerfile images). The maven image is'
+        '    # ignored entirely because its tags carry the Java version as a suffix.'
+        '    ignore:'
+        '      - dependency-name: "maven"'
+        foreach ($n in 'eclipse-temurin', 'amazoncorretto') {
+            "      - dependency-name: ""$n"""
+            "        versions: ["">=$($javaMajor + 1)""]"
+        }
+    )
+}
 $blocks = [System.Collections.Generic.List[string]]::new()
 if ($Language -eq 'dotnet') { $blocks.Add((Get-DependabotBlock 'nuget' '/' 'nuget' $nugetIgnore)) }
+elseif ($Language -eq 'java') { $blocks.Add((Get-DependabotBlock 'maven' '/' 'maven')) }
 elseif ($PackageManager -eq 'uv') { $blocks.Add((Get-DependabotBlock 'uv' '/' 'uv')) }
 else { $blocks.Add((Get-DependabotBlock 'pip' '/' 'pip')) }
 $dockerDirs = @($imageList | Where-Object { Test-Path -LiteralPath (Join-Path $Path $_.dockerfile) } |
@@ -342,6 +406,18 @@ foreach ($d in $dockerDirs) { $blocks.Add((Get-DependabotBlock 'docker' $d 'dock
 $blocks.Add((Get-DependabotBlock 'github-actions' '/' 'actions'))
 $dependabot = "version: 2`nupdates:`n" + ($blocks -join "`n`n") + "`n"
 Write-RepoFile '.github/dependabot.yml' $dependabot -SeedOnly
+# An existing file is never rewritten, so point out entries (for example ones
+# inherited from an upstream fork) that would not target the trunk.
+$dependabotFile = Join-Path $Path '.github/dependabot.yml'
+if (Test-Path -LiteralPath $dependabotFile) {
+    $existingText = [System.IO.File]::ReadAllText($dependabotFile)
+    $entries = [regex]::Matches($existingText, '(?m)^\s*(?:-\s*)?package-ecosystem:').Count
+    $targets = @([regex]::Matches($existingText, '(?m)^\s*(?:-\s*)?target-branch:\s*["'']?([^"''\s#]+)') | ForEach-Object { $_.Groups[1].Value })
+    # Without target-branch Dependabot uses the default branch, which is the trunk.
+    if ($entries -gt 0 -and @($targets | Where-Object { $_ -cne $TrunkBranch }).Count -gt 0) {
+        Write-Warning ".github/dependabot.yml already exists and has a target-branch other than $TrunkBranch. Edit it by hand."
+    }
+}
 
 # ---------------------------------------------------------------------------
 # 4. Labels (copied from TPS, descriptions made ASCII)
@@ -522,9 +598,9 @@ Write-Host @"
 Next steps (this script never commits or pushes):
   1. Review the local changes in $Path (git status; git diff) and edit the
      .github/semver-rules.md and .github/review-prompt.md seeds for the project.
-  2. Commit the callers on a branch, push it and open the cutover PR to main.
+  2. Commit the callers on a branch, push it and open the cutover PR to $TrunkBranch.
   3. On a repository's FIRST pipeline PR, Classify PR cannot run yet (it needs
-     classify-pr.yml on main), so add the semver label manually through REST:
+     classify-pr.yml on $TrunkBranch), so add the semver label manually through REST:
        gh api -X POST repos/$Owner/$Repo/issues/<n>/labels -f 'labels[]=semver: <level>'
   4. If a failing label-gate check keeps the PR blocked after the labels are
      corrected, re-run the failed Label Gate run

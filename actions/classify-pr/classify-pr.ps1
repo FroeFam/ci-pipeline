@@ -16,6 +16,13 @@ if ([string]::IsNullOrWhiteSpace($env:ANTHROPIC_MODEL)) {
     exit 0
 }
 
+# A very large PR (for example a bulk sync from an upstream mirror) must still
+# fit in one request, so the file list is capped too.
+$maxFileListChars = 100000
+if ($files -and $files.Length -gt $maxFileListChars) {
+    $files = $files.Substring(0, $maxFileListChars) + "`n[file list truncated: PR is too large to list in full]"
+}
+
 $defaultRules = 'MAJOR: a backward-incompatible change to a public interface, command line, configuration or data format. MINOR: a backward-compatible new feature. PATCH: a bug fix, refactor, documentation, test change, or dependency update with no behavior change.'
 
 # Project rules are read from the BASE SHA so a PR cannot rewrite its own rules.
@@ -36,7 +43,7 @@ if ([string]::IsNullOrWhiteSpace($rules)) {
 }
 
 $systemPrompt = @"
-You are a semantic versioning expert for the $($env:REPO_NAME) application. Apply standard semver principles adapted for a deployed application: major = breaking deployment change; minor = new backward-compatible capability; patch = everything else. The changed-files list is always complete; the diff content may be truncated on very large PRs.
+You are a semantic versioning expert for the $($env:REPO_NAME) application. Apply standard semver principles adapted for a deployed application: major = breaking deployment change; minor = new backward-compatible capability; patch = everything else. On very large PRs both the changed-files list and the diff content may be truncated.
 
 Project-specific rules (apply the HIGHEST matching tier):
 
@@ -45,7 +52,7 @@ $rules
 Respond with valid JSON only, no other text: {"classification": "major"|"minor"|"patch", "rationale": "one sentence explaining the primary signal"}
 "@
 
-$userContent = "PR Title: $($env:PR_TITLE)`n`nChanged files (complete):`n$files`n`nDiff (may be truncated):`n$diff"
+$userContent = "PR Title: $($env:PR_TITLE)`n`nChanged files:`n$files`n`nDiff (may be truncated):`n$diff"
 
 $payload = @{
     model      = $env:ANTHROPIC_MODEL

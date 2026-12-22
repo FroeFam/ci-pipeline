@@ -10,6 +10,7 @@
 # markdown and repository automation.
 $script:NonShippingPathPatterns = @(
     '(?i)^tests?/'
+    '(?i)^src/test/'
     '(?i)^docs?/'
     '(?i)^\.github/'
     '(?i)(^|/)[^/]+\.(unit|integration)?tests?/'
@@ -44,7 +45,12 @@ function Get-NonShippingDecision {
     }
 
     if ($Dependencies.Count -gt 0) {
-        $shipping = @($Dependencies | Where-Object { $_.dependencyType -ne 'direct:development' })
+        $shipping = @($Dependencies | Where-Object {
+                # For Maven (group:artifact names) Dependabot also reports build
+                # plugins, and runtime artifacts that share a name with a test
+                # classifier, as development dependencies. Do not trust it.
+                $_.dependencyType -ne 'direct:development' -or $_.dependencyName -like '*:*'
+            })
         if ($shipping.Count -eq 0) {
             return @{ Skip = $true; Reason = "all $($Dependencies.Count) updated package(s) are development dependencies" }
         }

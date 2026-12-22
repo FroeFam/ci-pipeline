@@ -90,6 +90,9 @@ jobs:
             'Use mcp__github_inline_comment__create_inline_comment (with confirmed: true)'
             'to highlight specific code issues inline. Do not post a top-level PR summary comment.'
             'Be concise - flag real issues, not style nitpicks.'
+            'If the diff is too large to fetch or read in full (for example a bulk'
+            'upstream sync), review the highest-risk files you can read and finish'
+            'normally instead of failing.'
           ) -join "`n"
 
           $delim = "EOF_PROMPT_$([guid]::NewGuid().ToString('N'))"

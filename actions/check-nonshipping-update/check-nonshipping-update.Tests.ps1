@@ -9,6 +9,8 @@ Describe 'Test-NonShippingPath' {
     It 'treats test, docs and automation paths as non-shipping' -ForEach @(
         'tests/OpConnectMcp.Tests/OpConnectMcp.Tests.csproj'
         'test/foo.py'
+        'src/test/java/com/example/AppTest.java'
+        'src/test/resources/application-test.yml'
         'src/Thing/Thing.Tests/Thing.Tests.csproj'
         'tests/TalkingPointsSummary.IntegrationTests/x.csproj'
         'docs/spec.md'
@@ -25,6 +27,8 @@ Describe 'Test-NonShippingPath' {
         'poetry.lock'
         'pyproject.toml'
         'src/app.py'
+        'src/main/java/com/example/App.java'
+        'pom.xml'
     ) {
         Test-NonShippingPath $_ | Should -BeFalse
     }
@@ -61,6 +65,13 @@ Describe 'Get-NonShippingDecision' {
     It 'releases when metadata is missing and a shipping file changed' {
         $d = Get-NonShippingDecision -Files @('src/App/App.csproj', 'tests/A/A.csproj') -Dependencies @()
         $d.Skip | Should -BeFalse
+    }
+    It 'releases a Maven pom.xml update typed as development: <_>' -ForEach @(
+        'org.testcontainers:postgresql'
+        'org.apache.kafka:kafka-clients'
+        'org.jooq:jooq-codegen-maven'
+    ) {
+        (Get-NonShippingDecision -Files @('pom.xml') -Dependencies @((New-Dep $_ 'direct:development'))).Skip | Should -BeFalse
     }
     It 'releases when nothing is known' {
         (Get-NonShippingDecision -Files @() -Dependencies @()).Skip | Should -BeFalse

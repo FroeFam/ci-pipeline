@@ -27,7 +27,8 @@ if (-not $latestTag) {
 Write-Host "Current version: $major.$minor.$patch (tagged at $taggedAt)"
 $shortSha = $env:GITHUB_SHA.Substring(0, 7)
 
-$allPRs = gh pr list --repo $env:GITHUB_REPOSITORY --state merged --base main --limit 1000 --json number,labels,mergedAt,mergeCommit | ConvertFrom-Json
+$baseBranch = if ([string]::IsNullOrWhiteSpace($env:BASE_BRANCH)) { 'main' } else { $env:BASE_BRANCH.Trim() }
+$allPRs = gh pr list --repo $env:GITHUB_REPOSITORY --state merged --base $baseBranch --limit 1000 --json number,labels,mergedAt,mergeCommit | ConvertFrom-Json
 
 # Decide which merged PRs belong to the next release window.
 #
